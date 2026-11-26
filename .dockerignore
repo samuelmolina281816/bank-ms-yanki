@@ -1,0 +1,7 @@
+.git
+.idea
+target
+.env
+docker/.env.*
+!docker/.env.*.example
+*.log

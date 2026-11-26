@@ -1,0 +1,96 @@
+services:
+  yanki-kafka:
+    image: apache/kafka:4.1.1
+    hostname: yanki-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,INTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:19092,INTERNAL://yanki-kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@yanki-kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:19092:9092"
+    volumes:
+      - yanki-kafka-data:/var/lib/kafka/data
+    networks:
+      - platform
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-topics.sh --bootstrap-server yanki-kafka:29092 --list >/dev/null 2>&1
+      interval: 10s
+      timeout: 15s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  yanki-kafka-topics:
+    image: apache/kafka:4.1.1
+    depends_on:
+      yanki-kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPICS: ${KAFKA_TOPICS:-yanki.wallet.events,yanki.payment.commands,yanki.payment.results,yanki.card.events,yanki.account.events}
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
+    entrypoint:
+      - /bin/sh
+      - -ec
+    command:
+      - |
+        previous_ifs=$$IFS
+        IFS=,
+        set -- $$KAFKA_TOPICS
+        IFS=$$previous_ifs
+        for topic do
+          /opt/kafka/bin/kafka-topics.sh \
+            --bootstrap-server yanki-kafka:29092 \
+            --create --if-not-exists \
+            --topic "$$topic" \
+            --partitions "$$KAFKA_TOPIC_PARTITIONS" \
+            --replication-factor 1
+        done
+    networks:
+      - platform
+    restart: "no"
+
+  yanki-redis:
+    image: redis:7.4-alpine
+    hostname: yanki-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in docker/.env.kafka-redis}
+    command:
+      - /bin/sh
+      - -c
+      - exec redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - yanki-redis-data:/data
+    networks:
+      - platform
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - redis-cli --no-auth-warning -a "$${REDIS_PASSWORD}" ping | grep -q PONG
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  yanki-kafka-data:
+  yanki-redis-data:
+
+networks:
+  platform:
+    name: ${BANK_PLATFORM_NETWORK:-bank-network}
+    external: true

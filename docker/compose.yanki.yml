@@ -1,0 +1,30 @@
+services:
+  bank-ms-yanki:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: bank-ms-yanki:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8085
+      YANKI_R2DBC_URL: ${YANKI_R2DBC_URL:?Set YANKI_R2DBC_URL in docker/.env.yanki}
+      YANKI_DB_USERNAME: ${YANKI_DB_USERNAME:?Set YANKI_DB_USERNAME in docker/.env.yanki}
+      YANKI_DB_PASSWORD: ${YANKI_DB_PASSWORD:?Set YANKI_DB_PASSWORD in docker/.env.yanki}
+      YANKI_SCHEMA_INIT_MODE: ${YANKI_SCHEMA_INIT_MODE:-always}
+      SPRING_CLOUD_STREAM_KAFKA_BINDER_BROKERS: ${KAFKA_BOOTSTRAP_SERVERS:-yanki-kafka:29092}
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-yanki-redis}
+      SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in docker/.env.yanki}
+      CONFIG_SERVER_ENABLED: ${CONFIG_SERVER_ENABLED:-false}
+      VAULT_ENABLED: ${VAULT_ENABLED:-false}
+      EUREKA_CLIENT_ENABLED: ${EUREKA_CLIENT_ENABLED:-false}
+    ports:
+      - "127.0.0.1:8085:8085"
+    networks:
+      - platform
+    restart: unless-stopped
+
+networks:
+  platform:
+    name: ${BANK_PLATFORM_NETWORK:-bank-network}
+    external: true
